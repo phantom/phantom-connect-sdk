@@ -71,44 +71,24 @@ describe("nextNonce", () => {
 // ── formatPrice ──────────────────────────────────────────────────────────────
 
 describe("formatPrice", () => {
-  // Hyperliquid rule: decimals = max(0, 6 - szDecimals - floor(log10(price)))
-
-  it("BTC ~$70k (szDecimals=5) → 0 decimal places", () => {
-    // 6 - 5 - floor(log10(70000)) = 6 - 5 - 4 = -3 → max(0,-3) = 0
-    expect(formatPrice(70000, 5)).toBe("70000");
-    expect(formatPrice(77493.9, 5)).toBe("77494");
-  });
-
-  it("SOL ~$100 (szDecimals=2) → 2 decimal places", () => {
-    // 6 - 2 - floor(log10(100)) = 6 - 2 - 2 = 2
-    expect(formatPrice(100.567, 2)).toBe("100.57");
-  });
-
-  it("small token ~$0.001 (szDecimals=0) → 8 decimal places", () => {
-    // 6 - 0 - floor(log10(0.001)) = 6 - 0 - (-3) = 9 → 9 decimals
-    const result = formatPrice(0.001234, 0);
-    expect(parseFloat(result)).toBeCloseTo(0.001234, 6);
-  });
-
-  it("returns a string", () => {
-    expect(typeof formatPrice(50000, 5)).toBe("string");
-  });
-
-  it("zero price — epsilon trick prevents -Infinity log; returns many decimal places", () => {
-    // log10(0 + 1e-9) = -9 → decimals = max(0, 6 - szDecimals + 9)
-    const result = formatPrice(0, 5);
-    expect(parseFloat(result)).toBe(0);
-    expect(Number.isFinite(parseFloat(result))).toBe(true);
-  });
-
-  it("very large price (1e8, szDecimals=5) → 0 decimal places", () => {
-    // 6 - 5 - floor(log10(1e8)) = 6 - 5 - 8 = -7 → max(0,-7) = 0
-    expect(formatPrice(1e8, 5)).toBe("100000000");
-  });
-
-  it("returns a finite string for very small positive price", () => {
-    const result = formatPrice(1e-10, 0);
-    expect(Number.isFinite(parseFloat(result))).toBe(true);
+  it.each([
+    [70000, 5, "70000"],
+    [77493.9, 5, "77494"],
+    [1234.56, 2, "1234.6"],
+    [100.567, 2, "100.57"],
+    [0.00123449, 0, "0.001234"],
+    [0.93845, 0, "0.93845"],
+    [0.00257, 0, "0.00257"],
+    [0.002439, 0, "0.002439"],
+    [0.66858, 1, "0.66858"],
+    [70.51, 2, "70.51"],
+    [0, 5, "0"],
+    [123456, 5, "123456"],
+    [123456.1, 5, "123460"],
+    [1e21, 5, "1000000000000000000000"],
+    [1e-10, 0, "0"],
+  ])("formats price %s with size precision %i as %s", (price, szDecimals, expected) => {
+    expect(formatPrice(price, szDecimals)).toBe(expected);
   });
 });
 
@@ -121,9 +101,11 @@ describe("formatSize", () => {
     expect(formatSize(10, 0)).toBe("10");
   });
 
-  it("zero size returns all-zero string", () => {
-    expect(formatSize(0, 5)).toBe("0.00000");
-    expect(formatSize(0, 0)).toBe("0");
+  it("removes fractional trailing zeroes", () => {
+    expect(formatSize(1, 2)).toBe("1");
+    expect(formatSize(1.23, 5)).toBe("1.23");
+    expect(formatSize(10, 5)).toBe("10");
+    expect(formatSize(0, 5)).toBe("0");
   });
 
   it("rounds fractional size to the specified decimal places", () => {
@@ -132,8 +114,11 @@ describe("formatSize", () => {
   });
 
   it("very small size that rounds to zero at given precision", () => {
-    // 0.000001 with 5 decimals → "0.00000"
-    expect(formatSize(0.000001, 5)).toBe("0.00000");
+    expect(formatSize(0.000001, 5)).toBe("0");
+  });
+
+  it("rejects non-finite sizes", () => {
+    expect(() => formatSize(Infinity, 2)).toThrow("Order value must be a finite number");
   });
 });
 

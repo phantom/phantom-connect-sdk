@@ -35,13 +35,11 @@ import {
   buildUsdClassTransferTypedData,
   nextNonce,
   splitSignature,
-  formatPrice,
   formatSize,
   resolveLimitPrice,
 } from "./actions";
 import {
   HYPERCORE_MAINNET_CHAIN_ID,
-  MARKET_ORDER_SLIPPAGE,
   HYPERLIQUID_SIGN_TRANSACTION_DOMAIN,
   EIP712_DOMAIN_TYPE,
   USDC_ADDRESSES,
@@ -122,23 +120,6 @@ export class PerpsClient {
     }
     const assetId = this.requireAssetId(market);
 
-    // Set leverage before placing the order (required by Hyperliquid).
-    // Defaults to isolated margin — cross margin shares account balance across positions.
-    const leverageAction: HlUpdateLeverageAction = {
-      type: "updateLeverage",
-      asset: assetId,
-      isCross: params.marginType === "cross",
-      leverage: params.leverage,
-    };
-    const leverageNonce = nextNonce();
-    const leverageTypedData = buildExchangeActionTypedData(leverageAction, leverageNonce);
-    const leverageSig = await this.sign(leverageTypedData);
-    await this.api.postUpdateLeverage({
-      action: leverageAction,
-      nonce: leverageNonce,
-      signature: leverageSig,
-    });
-
     const isBuy = params.direction === "long";
     const price = parseFloat(market.price);
     if (!Number.isFinite(price) || price <= 0) {
@@ -154,7 +135,7 @@ export class PerpsClient {
     // Round down so the required margin never exceeds the available balance.
     // Rounding up (ceil) can cause "insufficient margin" rejections from Hyperliquid.
     const factor = Math.pow(10, market.szDecimals);
-    const sz = (Math.floor(rawSize * factor) / factor).toFixed(market.szDecimals);
+    const sz = formatSize(Math.floor(rawSize * factor) / factor, market.szDecimals);
     if (parseFloat(sz) <= 0) {
       throw new Error(`Order size rounds to zero (sizeUsd=${params.sizeUsd}, price=${market.price})`);
     }
@@ -173,6 +154,23 @@ export class PerpsClient {
       ],
       grouping: "na",
     };
+
+    // Set leverage before placing the order (required by Hyperliquid).
+    // Defaults to isolated margin — cross margin shares account balance across positions.
+    const leverageAction: HlUpdateLeverageAction = {
+      type: "updateLeverage",
+      asset: assetId,
+      isCross: params.marginType === "cross",
+      leverage: params.leverage,
+    };
+    const leverageNonce = nextNonce();
+    const leverageTypedData = buildExchangeActionTypedData(leverageAction, leverageNonce);
+    const leverageSig = await this.sign(leverageTypedData);
+    await this.api.postUpdateLeverage({
+      action: leverageAction,
+      nonce: leverageNonce,
+      signature: leverageSig,
+    });
 
     const nonce = nextNonce();
     this.logger.debug(`openPosition placing order market=${params.market} sz=${sz} limitPx=${limitPx} nonce=${nonce}`);
@@ -212,10 +210,7 @@ export class PerpsClient {
 
     const isBuy = position.direction === "short"; // close long = sell, close short = buy
     const price = parseFloat(market.price);
-    const limitPx = formatPrice(
-      price * (isBuy ? 1 + MARKET_ORDER_SLIPPAGE : 1 - MARKET_ORDER_SLIPPAGE),
-      market.szDecimals,
-    );
+    const limitPx = resolveLimitPrice("market", undefined, price, isBuy, market.szDecimals);
 
     const action: HlOrderAction = {
       type: "order",

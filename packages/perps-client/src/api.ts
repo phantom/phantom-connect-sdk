@@ -45,6 +45,8 @@ export interface PerpsApiOptions {
   apiClient: ApiClient;
 }
 
+const ExchangeRejectionSchema = z.object({ status: z.literal("err"), response: z.string() });
+
 export class PerpsApi {
   private readonly logger: PerpsLogger;
   private readonly apiClient: ApiClient;
@@ -153,7 +155,7 @@ export class PerpsApi {
     signature: SignatureComponents;
   }): Promise<HlOrderResponse> {
     this.logger.info(`postPlaceOrder nonce=${body.nonce}`);
-    const data = await this.post("/swap/v2/exchange", body);
+    const data = await this.postExchange(body);
     return HlOrderResponseSchema.parse(data);
   }
 
@@ -167,7 +169,7 @@ export class PerpsApi {
     signature: SignatureComponents;
   }): Promise<HlCancelOrderResponse> {
     this.logger.info(`postCancelOrder nonce=${body.nonce}`);
-    const data = await this.post("/swap/v2/exchange", body);
+    const data = await this.postExchange(body);
     return HlCancelOrderResponseSchema.parse(data);
   }
 
@@ -181,7 +183,7 @@ export class PerpsApi {
     signature: SignatureComponents;
   }): Promise<HlDefaultResponse> {
     this.logger.info(`postUpdateLeverage asset=${body.action.asset} leverage=${body.action.leverage}`);
-    const data = await this.post("/swap/v2/exchange", body);
+    const data = await this.postExchange(body);
     return HlDefaultResponseSchema.parse(data);
   }
 
@@ -191,8 +193,17 @@ export class PerpsApi {
     signature: SignatureComponents;
   }): Promise<HlDefaultResponse> {
     this.logger.info(`postTransferUsdcSpotPerp amount=${body.action.amount} toPerp=${body.action.toPerp}`);
-    const data = await this.post("/swap/v2/exchange", body);
+    const data = await this.postExchange(body);
     return HlDefaultResponseSchema.parse(data);
+  }
+
+  private async postExchange(body: unknown): Promise<unknown> {
+    const data = await this.post("/swap/v2/exchange", body);
+    const rejection = ExchangeRejectionSchema.safeParse(data);
+    if (rejection.success) {
+      throw new Error(rejection.data.response);
+    }
+    return data;
   }
 
   async getBridgeInitialize(params: {

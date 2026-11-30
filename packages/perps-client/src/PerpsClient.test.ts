@@ -6,6 +6,8 @@
  */
 
 import { PerpsClient } from "./PerpsClient";
+import { buildExchangeActionTypedData } from "./actions";
+import type { HlOrderAction } from "./schemas";
 
 // ── PerpsApi mock ─────────────────────────────────────────────────────────────
 
@@ -67,11 +69,12 @@ const mockApiClient = {
   get: jest.fn(),
   post: jest.fn(),
 };
+const mockSignTypedData = jest.fn().mockResolvedValue("0x" + "a".repeat(64) + "b".repeat(64) + "1b");
 
 function makeClient(): PerpsClient {
   return new PerpsClient({
     evmAddress: "0xdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef",
-    signTypedData: () => Promise.resolve("0x" + "a".repeat(64) + "b".repeat(64) + "1b"),
+    signTypedData: mockSignTypedData,
     apiClient: mockApiClient,
   });
 }
@@ -102,6 +105,23 @@ describe("openPosition", () => {
     await expect(client.openPosition(VALID)).resolves.toBeDefined();
   });
 
+  it.each([
+    ["market", undefined, "110", "Ioc"],
+    ["limit", "70.5100", "70.51", "Gtc"],
+  ] as const)("signs and submits canonical %s order values", async (orderType, limitPrice, p, tif) => {
+    mockApi.getMarkets.mockResolvedValue([{ ...MOCK_MARKET, price: "100", szDecimals: 2 }]);
+    await makeClient().openPosition({ ...VALID, sizeUsd: "120.99", orderType, limitPrice });
+
+    const action: HlOrderAction = {
+      type: "order",
+      orders: [{ a: 0, b: true, p, s: "1.2", r: false, t: { limit: { tif } } }],
+      grouping: "na",
+    };
+    expect(mockApi.postPlaceOrder).toHaveBeenCalledWith(expect.objectContaining({ action }));
+    const { nonce } = mockApi.postPlaceOrder.mock.calls[0][0];
+    expect(mockSignTypedData).toHaveBeenLastCalledWith(buildExchangeActionTypedData(action, nonce));
+  });
+
   it.each([["0"], ["-100"], ["abc"], ["1e5"], [" 100"], ["100 "]])("rejects sizeUsd=%j", async bad => {
     const client = makeClient();
     await expect(client.openPosition({ ...VALID, sizeUsd: bad })).rejects.toThrow("sizeUsd");
@@ -111,6 +131,14 @@ describe("openPosition", () => {
     mockApi.getMarkets.mockResolvedValue([{ ...MOCK_MARKET, price: "0" }]);
     const client = makeClient();
     await expect(client.openPosition(VALID)).rejects.toThrow("Invalid market price");
+  });
+
+  it("rejects a limit price that rounds to zero before signing", async () => {
+    await expect(makeClient().openPosition({ ...VALID, orderType: "limit", limitPrice: "0.001" })).rejects.toThrow(
+      "Order price rounds to zero",
+    );
+    expect(mockSignTypedData).not.toHaveBeenCalled();
+    expect(mockApi.postUpdateLeverage).not.toHaveBeenCalled();
   });
 
   it("rejects when order size rounds to zero", async () => {
@@ -134,10 +162,34 @@ describe("closePosition", () => {
     await expect(client.closePosition({ market: "BTC", sizePercent: 50 })).resolves.toBeDefined();
   });
 
+  it("signs and submits canonical values for a reduce-only order", async () => {
+    mockApi.getMarkets.mockResolvedValue([{ ...MOCK_MARKET, price: "100", szDecimals: 4 }]);
+    mockApi.getPositionsAndOpenOrders.mockResolvedValue({
+      positions: [{ ...MOCK_POSITION, size: "1.2" }],
+      openOrders: [],
+    });
+    await makeClient().closePosition({ market: "BTC", sizePercent: 50 });
+
+    const action: HlOrderAction = {
+      type: "order",
+      orders: [{ a: 0, b: false, p: "90", s: "0.6", r: true, t: { limit: { tif: "Ioc" } } }],
+      grouping: "na",
+    };
+    expect(mockApi.postPlaceOrder).toHaveBeenCalledWith(expect.objectContaining({ action }));
+    const { nonce } = mockApi.postPlaceOrder.mock.calls[0][0];
+    expect(mockSignTypedData).toHaveBeenLastCalledWith(buildExchangeActionTypedData(action, nonce));
+  });
+
   it("rejects when no open position exists", async () => {
     mockApi.getPositionsAndOpenOrders.mockResolvedValue({ positions: [], openOrders: [] });
     const client = makeClient();
     await expect(client.closePosition({ market: "BTC" })).rejects.toThrow("No open position for market: BTC");
+  });
+
+  it("rejects a market price that rounds to zero before signing", async () => {
+    mockApi.getMarkets.mockResolvedValue([{ ...MOCK_MARKET, price: "0.001" }]);
+    await expect(makeClient().closePosition({ market: "BTC" })).rejects.toThrow("Order price rounds to zero");
+    expect(mockSignTypedData).not.toHaveBeenCalled();
   });
 
   it("rejects when position.size is '0' (zero position)", async () => {
@@ -169,7 +221,6 @@ describe("closePosition", () => {
   });
 
   it("rejects when sizePercent is so small the close size rounds to zero", async () => {
-    // position.size = 0.000001 → formatSize(0.000001, 5) = "0.00000" → rejects
     mockApi.getPositionsAndOpenOrders.mockResolvedValue({
       positions: [{ ...MOCK_POSITION, size: "0.000001" }],
       openOrders: [],

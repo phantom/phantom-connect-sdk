@@ -213,6 +213,56 @@ describe("open_perp_position", () => {
     ).rejects.toThrow("Market not found: XYZ");
   });
 
+  it("surfaces Hyperliquid's exchange rejection in the tool handler", async () => {
+    const { createPerpsClient } = jest.requireActual<typeof import("../utils/perps")>("../utils/perps");
+    jest.requireMock("../utils/perps").createPerpsClient.mockImplementationOnce(createPerpsClient);
+    const message = "Insufficient margin to place order.";
+    const get = jest.fn().mockResolvedValue({
+      markets: [
+        {
+          symbol: "BTC",
+          name: "Bitcoin",
+          assetId: 0,
+          token: { chainId: "hypercore:mainnet", resourceType: "address", address: "BTC" },
+          logoUri: "",
+          szDecimals: 5,
+          maxLeverage: 50,
+          price: "50000",
+          priceChange24h: { amount: "0", percentage: "0" },
+          volume24h: "0",
+          openInterest: "0",
+          isAtOpenInterestCap: false,
+          fundingRate: "0",
+        },
+      ],
+    });
+    const post = jest
+      .fn()
+      .mockResolvedValueOnce({ status: "ok", response: { type: "default" } })
+      .mockResolvedValueOnce({ status: "err", response: message });
+    const context = makeContext();
+    const toolContext = {
+      apiClient: { get, post },
+      logger: { ...context.logger, child: () => context.logger },
+      manager: {
+        ...context.manager,
+        getClient: () => ({
+          getWalletAddresses: async () => [{ addressType: "ethereum", address: `0x${"10".repeat(20)}` }],
+          ethereumSignTypedData: async () => `0x${"11".repeat(64)}1b`,
+        }),
+      },
+    };
+
+    await expect(openPerpPositionTool.handler(VALID_PARAMS, toolContext as any)).rejects.toMatchObject({ message });
+    expect(post).toHaveBeenNthCalledWith(
+      2,
+      "/swap/v2/exchange",
+      expect.objectContaining({
+        action: expect.objectContaining({ type: "order" }),
+      }),
+    );
+  });
+
   it("passes reduceOnly when set", async () => {
     await openPerpPositionTool.handler({ ...VALID_PARAMS, reduceOnly: "true" }, makeContext() as any);
     expect(mockPerpsClient.openPosition).toHaveBeenCalledWith(expect.objectContaining({ reduceOnly: true }));

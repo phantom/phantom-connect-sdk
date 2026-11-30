@@ -1,5 +1,12 @@
 # @phantom/perps-client
 
+## 1.2.3
+
+### Patch Changes
+
+- c1cc021: Format Hyperliquid order prices and sizes to market precision and remove trailing fractional zeros before signing.
+- 401aee2: Show Hyperliquid's rejection message when it rejects an order, a cancellation, a leverage update, or a USDC transfer between spot and perps.
+
 ## 1.2.2
 
 ### Patch Changes

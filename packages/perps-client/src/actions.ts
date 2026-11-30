@@ -1,8 +1,4 @@
-/**
- * EIP-712 typed data builders for Hyperliquid exchange actions.
- *
- * Mirrors wallet2/wallet/packages/perps/src/sdk/orders/action.ts
- */
+/** EIP-712 typed data builders for Hyperliquid exchange actions. */
 
 import { encode } from "@msgpack/msgpack";
 import { keccak256 } from "js-sha3";
@@ -26,7 +22,6 @@ import {
 
 /**
  * Computes the connectionId hash for exchange actions (orders, cancel, leverage).
- * Mirrors OrderAction.hash(), CancelOrderAction.hash(), UpdateLeverageAction.hash()
  */
 function hashAction(action: HlOrderAction | HlCancelAction | HlUpdateLeverageAction, nonce: number): string {
   const msgPackBytes = encode(action);
@@ -133,21 +128,33 @@ export function splitSignature(signature: string): { r: string; s: string; v: nu
   };
 }
 
-/**
- * Formats a price to the required decimal precision for Hyperliquid.
- * Uses at most 5 significant figures.
- */
+function formatOrderDecimal(value: number, decimals: number): string {
+  if (!Number.isFinite(value)) {
+    throw new Error(`Order value must be a finite number, got: ${value}`);
+  }
+  // toFixed uses exponential notation at 1e21 and above.
+  if (Math.abs(value) >= 1e21) {
+    return value.toLocaleString("en-US", { useGrouping: false });
+  }
+  const fixed = value.toFixed(decimals);
+  return fixed.includes(".") ? fixed.replace(/0+$/, "").replace(/\.$/, "") : fixed;
+}
+
+/** Non-integer perp prices have at most 5 significant figures and 6 - szDecimals decimal places. */
 export function formatPrice(price: number, szDecimals: number): string {
-  // Hyperliquid tick size rule: price decimals = max(0, 6 - szDecimals - floor(log10(price)))
-  const decimals = Math.max(0, 6 - szDecimals - Math.floor(Math.log10(Math.abs(price) + 1e-9)));
-  return price.toFixed(decimals);
+  const significantDecimals = 4 - Math.floor(Math.log10(Math.abs(price)));
+  if (significantDecimals < 0 && !Number.isInteger(price)) {
+    return formatOrderDecimal(Number(price.toPrecision(5)), 0);
+  }
+  const decimals = Math.max(0, Math.min(6 - szDecimals, significantDecimals));
+  return formatOrderDecimal(price, decimals);
 }
 
 /**
  * Formats a size to the required decimal precision for Hyperliquid.
  */
 export function formatSize(size: number, szDecimals: number): string {
-  return size.toFixed(szDecimals);
+  return formatOrderDecimal(size, szDecimals);
 }
 
 /**
@@ -157,7 +164,7 @@ export function formatSize(size: number, szDecimals: number): string {
  *   then formats it with the market's szDecimals.
  * - "market" orders: applies MARKET_ORDER_SLIPPAGE to the current market price.
  *
- * Throws a descriptive error when a limit order is requested without a valid limitPrice.
+ * Throws if the price is invalid or rounds to zero.
  */
 export function resolveLimitPrice(
   orderType: "market" | "limit",
@@ -166,17 +173,26 @@ export function resolveLimitPrice(
   isBuy: boolean,
   szDecimals: number,
 ): string {
+  let price: number;
   if (orderType === "limit") {
     if (!limitPrice) {
       throw new Error("limitPrice is required for limit orders");
     }
-    const parsed = parseFloat(limitPrice);
-    if (!Number.isFinite(parsed) || parsed <= 0) {
+    price = parseFloat(limitPrice);
+    if (!Number.isFinite(price) || price <= 0) {
       throw new Error(`limitPrice must be a finite positive number, got: ${limitPrice}`);
     }
-    return formatPrice(parsed, szDecimals);
+  } else {
+    price = marketPrice * (isBuy ? 1 + MARKET_ORDER_SLIPPAGE : 1 - MARKET_ORDER_SLIPPAGE);
+    if (!Number.isFinite(price) || price <= 0) {
+      throw new Error(`Market order price must be a finite positive number, got: ${price}`);
+    }
   }
-  return formatPrice(marketPrice * (isBuy ? 1 + MARKET_ORDER_SLIPPAGE : 1 - MARKET_ORDER_SLIPPAGE), szDecimals);
+  const formatted = formatPrice(price, szDecimals);
+  if (formatted === "0") {
+    throw new Error(`Order price rounds to zero (price=${price}, szDecimals=${szDecimals})`);
+  }
+  return formatted;
 }
 
 export type { HlAction };
