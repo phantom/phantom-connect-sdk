@@ -1,5 +1,11 @@
 # @phantom/cli
 
+## 3.0.4
+
+### Patch Changes
+
+- c441d26: Include platform and client headers on eligible CLI requests to Phantom services.
+
 ## 3.0.3
 
 ### Patch Changes

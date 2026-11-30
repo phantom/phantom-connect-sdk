@@ -1,5 +1,13 @@
 # @phantom/mcp-server
 
+## 1.2.13
+
+### Patch Changes
+
+- 9685335: Include platform and client headers on eligible MCP requests to Phantom services by updating the CLI dependency.
+- Updated dependencies [c441d26]
+  - @phantom/cli@3.0.4
+
 ## 1.2.12
 
 ### Patch Changes
