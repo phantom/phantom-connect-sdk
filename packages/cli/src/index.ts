@@ -18,3 +18,5 @@ export type { DeviceCodeAuthDisplayOptions } from "./auth/types";
 export type { PluginConfig } from "./plugin-config";
 export type { ISessionManager, SessionData } from "./session/types";
 export type { ToolContext } from "./tools/types";
+
+export { MCP_PLATFORM_HEADERS } from "./utils/requests";

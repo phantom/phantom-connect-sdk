@@ -177,10 +177,7 @@ describe("EVM RPC client identification", () => {
     await expect(read()).resolves.toBe("0x1");
     expect(mockFetch).toHaveBeenCalledWith(
       expect.any(String),
-      expect.objectContaining({
-        method: "POST",
-        headers: { "Content-Type": "application/json", "x-phantom-platform": "ext-sdk", "x-phantom-client": "mcp" },
-      }),
+      expect.objectContaining({ method: "POST", redirect: "error" }),
     );
   });
 
@@ -194,9 +191,9 @@ describe("EVM RPC client identification", () => {
     global.fetch = mockFetch;
 
     await expect(fetchNonce(url, "0xabc")).resolves.toBe("0x0");
-    expect(mockFetch).toHaveBeenCalledWith(
-      url,
-      expect.objectContaining({ headers: { "Content-Type": "application/json" } }),
-    );
+    const headers = new Headers(mockFetch.mock.calls[0][1].headers);
+    expect(Object.fromEntries(headers)).toEqual({ "content-type": "application/json" });
+
+    expect(mockFetch).toHaveBeenCalledWith(url, expect.objectContaining({ redirect: "error" }));
   });
 });

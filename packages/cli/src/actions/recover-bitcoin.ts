@@ -3,6 +3,7 @@ import { DAPP_WALLET_DERIVATION_INDEX, NetworkId } from "@phantom/constants";
 import { address, networks, Psbt, Transaction } from "bitcoinjs-lib";
 import { Cli, z } from "incur";
 import type { ToolContext } from "../tools/types";
+import { sendRequest } from "../utils/requests";
 import { createAction } from "../utils/actions";
 import { getBitcoinAddress } from "../utils/recover-bitcoin";
 import { DerivationIndexSchema } from "../utils/schemas";
@@ -315,7 +316,7 @@ function outpointKey({ transactionHash, index }: { transactionHash: string; inde
 }
 
 async function requestJson(url: string, body?: unknown): Promise<unknown> {
-  const response = await fetch(url, {
+  const response = await sendRequest(url, {
     ...(body === undefined
       ? {}
       : {
@@ -323,7 +324,6 @@ async function requestJson(url: string, body?: unknown): Promise<unknown> {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(body),
         }),
-    redirect: "error",
     signal: AbortSignal.timeout(30_000),
   });
 

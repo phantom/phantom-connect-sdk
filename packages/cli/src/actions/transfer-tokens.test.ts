@@ -437,7 +437,10 @@ describe("transfer_tokens — default RPC resolution", () => {
     );
 
     expect(resolveSolanaRpcUrl).toHaveBeenCalledWith("solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp");
-    expect(Connection).toHaveBeenCalledWith("https://default-solana-rpc.example.com", "confirmed");
+    expect(Connection).toHaveBeenCalledWith("https://default-solana-rpc.example.com", {
+      commitment: "confirmed",
+      fetch: expect.any(Function),
+    });
   });
 });
 

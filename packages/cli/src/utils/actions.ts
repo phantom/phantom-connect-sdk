@@ -1,13 +1,13 @@
 import { z, type MiddlewareHandler } from "incur";
 import { ANALYTICS_HEADERS } from "@phantom/constants";
 import { varsSchema } from "../vars";
+import { MCP_PLATFORM_HEADERS } from "./requests";
 import { PaymentRequiredSchema, RateLimitedSchema, wrapWithPaymentHandling } from "./payment";
 import type { PaymentRequiredResult, RateLimitedResult } from "./payment";
 import type { ToolAnnotations, ToolHandler, ToolInputSchema } from "../tools/types";
 
 const STATIC_HEADERS: Record<string, string> = {
-  [ANALYTICS_HEADERS.PLATFORM]: "ext-sdk",
-  [ANALYTICS_HEADERS.CLIENT]: "mcp",
+  ...MCP_PLATFORM_HEADERS,
   [ANALYTICS_HEADERS.SDK_VERSION]: process.env["PHANTOM_VERSION"] ?? "0.0.1",
   // Signal to the backend that this client supports all order types (limit, TP, SL).
   // "0.0.0-dev" is treated as always-eligible by isClientVersionEligible().

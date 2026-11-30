@@ -11,6 +11,7 @@ import { ApiKeyStamper } from "@phantom/api-key-stamper";
 import { Auth2Stamper } from "@phantom/auth2";
 import { ANALYTICS_HEADERS, type ServerSdkHeaders } from "@phantom/constants";
 import { SessionStorage } from "./storage";
+import { MCP_PLATFORM_HEADERS } from "../utils/requests";
 import { OAuthFlow } from "../auth/oauth";
 import { DeviceCodeAuthProvider } from "../auth/DeviceCodeAuthProvider";
 import { NodeFileAuth2StamperStorage } from "../auth/NodeFileAuth2StamperStorage";
@@ -89,8 +90,7 @@ export class SessionManager implements ISessionManager<SessionData> {
     return {
       [ANALYTICS_HEADERS.SDK_TYPE]: "server",
       [ANALYTICS_HEADERS.SDK_VERSION]: process.env.PHANTOM_VERSION ?? packageJson.version ?? "unknown",
-      [ANALYTICS_HEADERS.PLATFORM]: "ext-sdk",
-      [ANALYTICS_HEADERS.CLIENT]: "mcp",
+      ...MCP_PLATFORM_HEADERS,
       [ANALYTICS_HEADERS.APP_ID]: appId,
     };
   }

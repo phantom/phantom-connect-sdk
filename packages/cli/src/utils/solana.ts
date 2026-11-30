@@ -4,7 +4,8 @@
 
 import { AddressType } from "@phantom/client";
 import { TOKEN_2022_PROGRAM_ID, TOKEN_PROGRAM_ID, unpackMint } from "@solana/spl-token";
-import type { Connection, PublicKey } from "@solana/web3.js";
+import { Connection, type Commitment, type PublicKey } from "@solana/web3.js";
+import { sendRequest } from "./requests";
 import type { ToolContext } from "../tools/types";
 
 /**
@@ -30,6 +31,10 @@ export async function getSolanaAddress(
   }
 
   return solanaAddress.address;
+}
+
+export function createSolanaConnection(url: string, commitment: Commitment): Connection {
+  return new Connection(url, { commitment, fetch: sendRequest });
 }
 
 export async function getMintDecimals(connection: Connection, mint: PublicKey): Promise<number> {

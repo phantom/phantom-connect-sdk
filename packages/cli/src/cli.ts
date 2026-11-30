@@ -1,4 +1,5 @@
 import { Cli, z } from "incur";
+import { MCP_PLATFORM_HEADERS } from "./utils/requests";
 import { Logger } from "./utils/logger";
 import { PhantomApiClient } from "@phantom/phantom-api-client";
 import { NetworkId } from "@phantom/constants";
@@ -89,6 +90,8 @@ export function createApiClient<T extends BaseSessionData>(
   const client = new PhantomApiClient({
     baseUrl,
   });
+
+  client.setHeaders(MCP_PLATFORM_HEADERS);
 
   client.setPaymentHandler(async payment => {
     const phantomClient = manager.getClient();

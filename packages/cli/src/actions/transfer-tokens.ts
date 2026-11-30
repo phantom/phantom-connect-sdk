@@ -8,7 +8,7 @@ import { base64urlEncode } from "@phantom/base64url";
 import type { NetworkId } from "@phantom/client";
 import { isSolanaChain } from "@phantom/utils";
 import { parseToKmsTransaction } from "@phantom/parsers";
-import { Connection, PublicKey, SystemProgram, Transaction, type Commitment } from "@solana/web3.js";
+import { PublicKey, SystemProgram, Transaction, type Commitment } from "@solana/web3.js";
 import {
   createAssociatedTokenAccountInstruction,
   createTransferCheckedInstruction,
@@ -23,7 +23,7 @@ import {
   normalizeSwapperChainId,
   SUPPORTED_EVM_TRANSACTION_NETWORKS_HINT,
 } from "../utils/network";
-import { getSolanaAddress } from "../utils/solana";
+import { createSolanaConnection, getSolanaAddress } from "../utils/solana";
 import { getEthereumAddress, estimateGas, fetchGasPrice, fetchNonce, assertEvmAddress } from "../utils/evm";
 import { resolveSolanaRpcUrl, resolveEvmRpcUrl } from "../utils/rpc";
 import { parseBaseUnitAmount, parseUiAmount, requirePositiveAmount } from "../utils/amount";
@@ -280,7 +280,7 @@ const transferTokensAction = createAction({
     const createAta = params.createAssociatedTokenAccount;
 
     const rpcUrl = resolveSolanaRpcUrl(normalizedNetworkId);
-    const connection = new Connection(rpcUrl, DEFAULT_COMMITMENT);
+    const connection = createSolanaConnection(rpcUrl, DEFAULT_COMMITMENT);
 
     const fromAddress = await getSolanaAddress(context, walletId, derivationIndex);
     const fromPubkey = new PublicKey(fromAddress);

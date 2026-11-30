@@ -101,7 +101,7 @@ afterEach(() => jest.restoreAllMocks());
 
 describe("Bitcoin recovery", () => {
   it("previews then signs and broadcasts the recovery transfer from the legacy SDK path to the BIP84 address", async () => {
-    const { context, post, getWalletAddresses, signTransaction, broadcast } = setup();
+    const { context, post, getWalletAddresses, signTransaction, fetchMock, broadcast } = setup();
     const args = { derivationIndex: 2 };
     const preview = await recoverBitcoinTool.handler(args, context);
     expect(preview).toMatchObject({
@@ -149,6 +149,13 @@ describe("Bitcoin recovery", () => {
         account: legacyAddress,
       }),
     );
+    for (const url of [`https://gas-price-oracle.phantom.app/?chainId=${chainId}`, "https://btc-mainnet.phantom.app"]) {
+      const request = fetchMock.mock.calls.find(([endpoint]) => endpoint === url);
+      expect(request).toBeDefined();
+      const headers = new Headers(request?.[1]?.headers);
+      expect(headers.get("x-phantom-platform")).toBe("ext-sdk");
+      expect(headers.get("x-phantom-client")).toBe("mcp");
+    }
     const transaction = Transaction.fromHex(broadcast.mock.calls[0][0]);
     expect(transaction.ins[0].witness).toEqual([signature, pubkey]);
     expect(transaction.outs).toEqual([{ script: address.toOutputScript(bip84Address), value: 19_700 }]);
